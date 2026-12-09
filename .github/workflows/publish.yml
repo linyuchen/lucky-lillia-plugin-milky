@@ -45,7 +45,7 @@ jobs:
       - name: Checkout NTQQ public API source
         uses: actions/checkout@v7
         with:
-          repository: LuckyLilliaDev/lucky-lillia-plugin-ntqq-protocol
+          repository: linyuchen/lucky-lillia-plugin-ntqq-protocol
           ref: 8a06b90e81357214e31d8b77f91431b51cde3b85
           path: _integration/ntqq
           persist-credentials: false

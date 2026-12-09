@@ -5,7 +5,7 @@ import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '..')
 const registry = 'https://registry.npmjs.org'
-const repository = 'LuckyLilliaDev/lucky-lillia-plugin-milky'
+const repository = 'linyuchen/lucky-lillia-plugin-milky'
 const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
 const semver = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
 assert.equal(pkg.name, '@luckylillia-dev/plugin-milky')
