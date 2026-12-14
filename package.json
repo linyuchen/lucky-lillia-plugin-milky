@@ -1,6 +1,6 @@
 {
   "name": "@luckylillia-dev/plugin-milky",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "type": "module",
   "description": "Milky protocol adapter for LuckyLillia NTQQ",
   "main": "./lib/index.js",

@@ -10,12 +10,43 @@ import { WSContext } from 'hono/ws'
 import { constants } from 'node:buffer'
 import { WebSocketServer } from 'ws'
 
+export interface MilkyConnectionStatus {
+  target: string
+  wsClients: number
+  sseClients: number
+  activeClients: number
+  reason?: string
+}
+
 class MilkyHttpHandler {
   readonly eventPushClients = new Set<WSContext>()
   readonly sseClients = new Set<SSEStreamingApi>()
   private app: Hono<{ Bindings: HttpBindings }> | undefined
   private httpServer: ServerType | undefined
   private webSocketServer: WebSocketServer | undefined
+  private activated = false
+
+  getConnectionStatus(reason?: string): MilkyConnectionStatus {
+    const wsClients = this.activated ? this.eventPushClients.size : 0
+    let sseClients = 0
+    if (this.activated) {
+      for (const client of this.sseClients) {
+        if (!client.closed) sseClients++
+      }
+    }
+    return {
+      target: `${this.config.host || '0.0.0.0'}:${this.config.port}${this.config.prefix}/event`,
+      wsClients,
+      sseClients,
+      activeClients: wsClients + sseClients,
+      ...(reason ? { reason } : {}),
+    }
+  }
+
+  private emitConnectionChange(reason?: string) {
+    if (!this.activated) return
+    this.ctx.emit('milky/connection-change', this.getConnectionStatus(reason))
+  }
 
   private extractToken(headers: Record<string, string>, query: Record<string, string>): string {
     const authHeader = headers['authorization']
@@ -104,10 +135,16 @@ class MilkyHttpHandler {
 
             this.eventPushClients.add(ws)
             this.ctx.logger.info('MilkyHttp', `${c.env.incoming.socket.remoteAddress} -> ${c.req.path} WS (Connected)`)
+            this.emitConnectionChange()
           },
           onClose: (event, ws) => {
-            this.eventPushClients.delete(ws)
+            const removed = this.eventPushClients.delete(ws)
             this.ctx.logger.info('MilkyHttp', `${c.env.incoming.socket.remoteAddress} -> ${c.req.path} WS (Disconnected)`)
+            if (removed && this.activated) {
+              const reasonText = event.reason?.trim()
+              const detail = reasonText ? `${reasonText} (code ${event.code})` : `WebSocket 连接关闭 (code ${event.code})`
+              this.emitConnectionChange(detail)
+            }
           }
         }
       }, {
@@ -128,9 +165,13 @@ class MilkyHttpHandler {
         return streamSSE(c, async (stream) => {
           this.sseClients.add(stream)
           this.ctx.logger.info('MilkyHttp', `${c.env.incoming.socket.remoteAddress} -> ${c.req.path} SSE (Connected)`)
+          this.emitConnectionChange()
           stream.onAbort(() => {
-            this.sseClients.delete(stream)
+            const removed = this.sseClients.delete(stream)
             this.ctx.logger.info('MilkyHttp', `${c.env.incoming.socket.remoteAddress} -> ${c.req.path} SSE (Disconnected)`)
+            if (removed && this.activated) {
+              this.emitConnectionChange('SSE 连接已断开')
+            }
           })
           return new Promise((resolve) => {
             stream.onAbort(resolve)
@@ -144,6 +185,7 @@ class MilkyHttpHandler {
       maxPayload: constants.MAX_STRING_LENGTH
     })
     this.webSocketServer = wss
+    this.activated = true
     this.httpServer = serve({
       fetch: this.app.fetch,
       websocket: { server: wss },
@@ -171,6 +213,7 @@ class MilkyHttpHandler {
   }
 
   async stop() {
+    this.activated = false
     for (const stream of this.sseClients) {
       stream.abort()
     }

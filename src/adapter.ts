@@ -1,7 +1,7 @@
 import { Context, Service } from 'cordis'
 import { MilkyConfig } from './settings.js'
 import { MilkyApiCollection } from './common/api.js'
-import { MilkyHttpHandler } from './network/http.js'
+import { MilkyHttpHandler, type MilkyConnectionStatus } from './network/http.js'
 import { MilkyWebhookHandler } from './network/webhook.js'
 import { MilkyEventTypes } from './common/event.js'
 import { SystemApi } from './api/system.js'
@@ -38,9 +38,14 @@ import {
 } from './transform/event.js'
 import { ChatType } from '@luckylillia-dev/plugin-nt-protocol/api'
 
+export type { MilkyConnectionStatus }
+
 declare module 'cordis' {
   interface Context {
     milky: MilkyAdapter
+  }
+  interface Events {
+    'milky/connection-change'(status: MilkyConnectionStatus): void
   }
 }
 
@@ -69,6 +74,10 @@ export class MilkyAdapter extends Service {
 
     this.httpHandler = new MilkyHttpHandler(this, ctx, config.http)
     this.webhookHandler = new MilkyWebhookHandler(this, ctx, config.webhook)
+  }
+
+  getConnectionStatus(): MilkyConnectionStatus {
+    return this.httpHandler.getConnectionStatus()
   }
 
   async [Service.init]() {

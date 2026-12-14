@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, FiberState } from 'cordis'
+import { once } from 'node:events'
 import { createServer } from 'node:net'
-import { MilkyHttpHandler } from '../src/network/http.js'
+import { WebSocket } from 'ws'
+import { MilkyHttpHandler, type MilkyConnectionStatus } from '../src/network/http.js'
 import type { MilkyAdapter } from '../src/adapter.js'
 import { Config, validateListener } from '../src/settings.js'
 import * as plugin from '../src/index.js'
@@ -78,5 +80,56 @@ describe('Milky standalone adapter lifecycle', () => {
     expect(() => validateListener(config)).toThrow('必须设置 Token')
     config.http.accessToken = 'test-token'
     expect(() => validateListener(config)).not.toThrow()
+  })
+
+  it('tracks WS and SSE clients and emits milky/connection-change without firing on unauthorized or stop', async () => {
+    const scope = new Context()
+    const events: MilkyConnectionStatus[] = []
+    scope.on('milky/connection-change', status => { events.push(status) })
+
+    const port = await freePort()
+    const h = new MilkyHttpHandler(fakeAdapter, scope, { host: '127.0.0.1', port, prefix: '', accessToken: 'test-token' })
+    handlers.push(h)
+    await h.start()
+
+    // Unauthorized WS must not emit connection-change
+    const badWs = new WebSocket(`ws://127.0.0.1:${port}/event?access_token=wrong`)
+    await once(badWs, 'close')
+    expect(events).toEqual([])
+
+    // Authorized WS + SSE connect
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/event?access_token=test-token`)
+    await once(ws, 'open')
+
+    const abort = new AbortController()
+    const sseRes = await fetch(`http://127.0.0.1:${port}/event?access_token=test-token`, { signal: abort.signal })
+    expect(sseRes.status).toBe(200)
+
+    await vi.waitFor(() => {
+      expect(h.getConnectionStatus()).toEqual({
+        target: `127.0.0.1:${port}/event`,
+        wsClients: 1,
+        sseClients: 1,
+        activeClients: 2,
+      })
+    })
+
+    // Disconnect SSE first -> activeClients drops to 1
+    abort.abort()
+    await vi.waitFor(() => {
+      expect(h.getConnectionStatus().activeClients).toBe(1)
+    })
+    expect(events.at(-1)).toMatchObject({ wsClients: 1, sseClients: 0, activeClients: 1, reason: 'SSE 连接已断开' })
+
+    // Reconnect SSE so stop() has an active WS + SSE client, then verify stop() emits no spurious disconnect
+    const abort2 = new AbortController()
+    await fetch(`http://127.0.0.1:${port}/event?access_token=test-token`, { signal: abort2.signal })
+    await vi.waitFor(() => expect(h.getConnectionStatus().activeClients).toBe(2))
+    const countBeforeStop = events.length
+    const wsClosed = once(ws, 'close')
+    await h.stop()
+    await wsClosed
+    abort2.abort()
+    expect(events.length).toBe(countBeforeStop)
   })
 })
