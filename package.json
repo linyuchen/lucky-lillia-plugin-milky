@@ -13,7 +13,8 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "lib"
+    "lib",
+    "assets"
   ],
   "author": "LuckyLilliaDev",
   "repository": {
@@ -78,7 +79,7 @@
   "llbot": {
     "category": "adapter",
     "title": "Milky",
-    "icon": "milk",
+    "icon": "assets/icon.svg",
     "description": "通过 NTQQ 提供 Milky HTTP API、WebSocket、SSE 和 Webhook。需要安装并启用 NTQQ 协议插件。",
     "dependencies": {
       "@luckylillia-dev/plugin-nt-protocol": "^1.0.0"
